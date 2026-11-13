@@ -1,6 +1,7 @@
 PREFIX := /usr
 
 USE_SYSTEMD ?= 1
+USE_OPENRC ?= 0
 USE_DBUS_ACTIVATION ?= 1
 USE_NFTABLES ?= 0
 
@@ -54,6 +55,9 @@ install:
 	if [ $(USE_SYSTEMD) = 1 ]; then \
 		install -d $(INSTALL_SYSD_DIR); \
 		cp systemd/waydroid-container.service $(INSTALL_SYSD_DIR); \
+	fi
+	if [ $(USE_OPENRC) = 1 ]; then \
+		install -Dm755 openrc/waydroid-container $(DESTDIR)$(SYSCONFDIR)/init.d/waydroid-container; \
 	fi
 	if [ $(USE_NFTABLES) = 1 ]; then \
 		sed '/LXC_USE_NFT=/ s/false/true/' -i $(INSTALL_WAYDROID_DIR)/data/scripts/waydroid-net.sh; \

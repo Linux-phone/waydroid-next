@@ -1,0 +1,17 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+description="Waydroid Container"
+
+command="/usr/bin/waydroid"
+command_args="container start"
+command_background=true
+pidfile="/run/waydroid-container.pid"
+umask=0022
+output_log="/var/log/waydroid-container.log"
+error_log="/var/log/waydroid-container.log"
+
+depend() {
+	need dbus
+	after elogind
+}
