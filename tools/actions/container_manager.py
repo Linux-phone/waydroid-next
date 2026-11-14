@@ -258,6 +258,10 @@ def stop(args, quit_session=True):
         # Umount rootfs
         helpers.images.umount_rootfs(args)
 
+        # Host folders shared with Android
+        with suppress(Exception):
+            helpers.shared_folders.umount(args)
+
         # Backwards compatibility
         with suppress(Exception):
             helpers.mount.umount_all(args, tools.config.defaults["data"])

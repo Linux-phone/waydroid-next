@@ -1,0 +1,22 @@
+# Réglages AppSupport de Waydroid, par utilisateur.
+# À copier dans ~/.config/waydroid/appsupport.cfg
+# Listes : noms de paquets séparés par des virgules ou des espaces.
+
+[apps]
+# Applis sans lanceur sur l'hôte (appliqué au prochain démarrage de session)
+hidden =
+
+[notifications]
+# Applis dont les notifications ne sont pas transmises à l'hôte (immédiat)
+blocked =
+
+[folders]
+# Dossiers de l'hôte partagés avec Android (nécessite bindfs ; au prochain
+# démarrage de session) : documents, download, music, pictures, videos
+# Ils apparaissent dans Android sous /sdcard/Documents, Download, Music,
+# Pictures et Movies.
+shared =
+
+[android]
+# Laisser le compositeur gérer la rotation (Android ne pivote plus seul)
+disable_auto_rotate = true

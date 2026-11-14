@@ -6,6 +6,8 @@ import signal
 import sys
 import tools.config
 import tools.helpers.ipc
+import tools.helpers.appsupport
+import json
 from tools import services
 import dbus
 import dbus.service
@@ -80,6 +82,7 @@ def start(args, unlocked_cb=None, background=True):
     session["lcd_density"] = dpi
 
     session["background_start"] = "true" if background else "false"
+    session["shared_folders"] = json.dumps(tools.helpers.appsupport.shared_folders())
 
     mainloop = GLib.MainLoop()
 

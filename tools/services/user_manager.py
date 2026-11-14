@@ -4,6 +4,7 @@ import logging
 import threading
 import tools.config
 import tools.helpers.net
+import tools.helpers.appsupport
 from pathlib import Path
 from contextlib import suppress
 from tools.interfaces import IUserMonitor
@@ -104,6 +105,9 @@ def start(args, session, unlocked_cb=None):
                 showApp = True
                 break
 
+        if packageName in tools.helpers.appsupport.hidden_apps():
+            showApp = False
+
         if not showApp:
             # Remove the desktop file if it exists and do not create a new one.
             desktop_file_path.unlink(missing_ok=True)
@@ -120,7 +124,8 @@ def start(args, session, unlocked_cb=None):
         desktop_file.set_string("Desktop Entry", "Icon", str(waydroid_data_icons_dir / f"{packageName}.png"))
         glib_key_file_prepend_string_list(desktop_file, "Desktop Entry", "Categories", ["X-WayDroid-App"])
         desktop_file.set_string_list("Desktop Entry", "X-Purism-FormFactor", ["Workstation", "Mobile"])
-        glib_key_file_prepend_string_list(desktop_file, "Desktop Entry", "Actions", ["app-settings"])
+        glib_key_file_prepend_string_list(desktop_file, "Desktop Entry", "Actions",
+                                          ["app-settings"] if packageName in system_apps else ["app-settings", "uninstall"])
         if packageName in system_apps and not glib_key_file_has_value(desktop_file, "Desktop Entry", "NoDisplay"):
             desktop_file.set_boolean("Desktop Entry", "NoDisplay", True)
 
@@ -128,7 +133,20 @@ def start(args, session, unlocked_cb=None):
         desktop_file.set_string("Desktop Action app-settings", "Exec", f"waydroid app intent android.settings.APPLICATION_DETAILS_SETTINGS package:{packageName}")
         desktop_file.set_string("Desktop Action app-settings", "Icon", str(waydroid_data_icons_dir / "com.android.settings.png"))
 
+        # Android asks for confirmation before removing the app
+        if packageName not in system_apps:
+            desktop_file.set_string("Desktop Action uninstall", "Name", "Uninstall")
+            desktop_file.set_string("Desktop Action uninstall", "Exec", f"waydroid app intent android.intent.action.DELETE package:{packageName}")
+            desktop_file.set_string("Desktop Action uninstall", "Icon", "edit-delete")
+
         desktop_file.save_to_file(str(desktop_file_path))
+
+    # One-time Android settings that make apps behave like native ones
+    def applyAndroidSettings(platformService):
+        cfg = tools.helpers.appsupport.load()
+        if cfg.getboolean("android", "disable_auto_rotate", fallback=True):
+            # The compositor handles rotation; Android must not rotate on its own
+            platformService.settingsPutInt(tools.helpers.appsupport.SETTINGS_SYSTEM, "accelerometer_rotation", 0)
 
     def userUnlocked(uid):
         cfg = tools.config.load(args)
@@ -142,6 +160,7 @@ def start(args, session, unlocked_cb=None):
 
         platformService = IPlatform.get_service(args)
         if platformService:
+            applyAndroidSettings(platformService)
             appsList = platformService.getAppsInfo()
             for app in appsList:
                 updateDesktopFile(app)
