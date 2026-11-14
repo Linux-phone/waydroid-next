@@ -6,10 +6,25 @@
 import logging
 import threading
 import tools.config
+import tools.helpers.appsupport
 from tools.interfaces import IHostBridge
 from tools.services.mpris_manager import MprisManager
+from tools.services import link_manager
+from tools.services.contacts_manager import ContactsManager
+from tools.services import app_handlers
 
 stopping = False
+_current_callback = lambda: None
+
+
+def open_in_app(package, uri, mime_type):
+    """Opens a URI or a file (Android path) in one Android app; False when the
+    companion app is not connected."""
+    callback = _current_callback()
+    if not callback:
+        return False
+    callback.openInApp(package, uri, mime_type)
+    return True
 
 def start(args, session):
 
@@ -20,7 +35,17 @@ def start(args, session):
     def current_callback():
         return callbacks[-1] if callbacks else None
 
+    global _current_callback
+    _current_callback = current_callback
+    app_handlers.setup(session)
     mpris = MprisManager(session, current_callback)
+
+    def contactsChanged():
+        callback = current_callback()
+        if callback:
+            callback.contactsChanged()
+
+    contacts = ContactsManager(contactsChanged)
 
     def onCallbackDeath(callback):
         if callback in callbacks:
@@ -43,10 +68,28 @@ def start(args, session):
     def removePlayer(player_id):
         mpris.remove(player_id)
 
+    def openUri(uri, package):
+        return link_manager.open_uri(uri, package)
+
+    def getLinkSchemes():
+        return tools.helpers.appsupport.link_schemes()
+
+    def getContacts():
+        return contacts.list()
+
+    def getContactPhoto(uid):
+        return contacts.photo_base64(uid)
+
+    def updateHandlers(handlers):
+        # Desktop files and the MIME cache: not on the binder thread
+        threading.Thread(target=app_handlers.update, args=(handlers,), daemon=True).start()
+
     def service_thread():
         while not stopping:
-            IHostBridge.add_service(args, ping, updatePlayer, removePlayer)
+            IHostBridge.add_service(args, ping, updatePlayer, removePlayer, openUri, getLinkSchemes,
+                                    getContacts, getContactPhoto, updateHandlers)
         mpris.remove_all()
+        contacts.close()
 
     global stopping
     stopping = False

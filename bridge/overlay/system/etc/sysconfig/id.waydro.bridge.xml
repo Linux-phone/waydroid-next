@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<config>
+    <!-- The app reaches host services through android.os.ServiceManager. -->
+    <hidden-api-whitelisted-app package="id.waydro.bridge"/>
+</config>

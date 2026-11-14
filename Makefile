@@ -30,8 +30,18 @@ INSTALL_DBUS_DIR := $(DESTDIR)$(DBUS_DIR)
 INSTALL_POLKIT_DIR := $(DESTDIR)$(POLKIT_DIR)
 INSTALL_APPARMOR_DIR := $(DESTDIR)$(APPARMOR_DIR)
 
+BRIDGE_DIR := $(PREFIX)/share/waydroid-extra/bridge
+INSTALL_BRIDGE_DIR := $(DESTDIR)$(BRIDGE_DIR)
+
 build:
 	@echo "Nothing to build, run 'make install' to copy the files!"
+	@echo "The companion app needs the Android SDK: run 'make bridge' (optional)."
+
+# Companion app (bridge/): javac, d8 and aapt2 from the Android SDK
+bridge:
+	./bridge/build.sh
+
+.PHONY: build bridge install install_apparmor
 
 install:
 	install -d $(INSTALL_WAYDROID_DIR) $(INSTALL_BIN_DIR) $(INSTALL_DBUS_DIR)/system.d $(INSTALL_POLKIT_DIR)/actions
@@ -58,6 +68,14 @@ install:
 	fi
 	if [ $(USE_OPENRC) = 1 ]; then \
 		install -Dm755 openrc/waydroid-container $(DESTDIR)$(SYSCONFDIR)/init.d/waydroid-container; \
+	fi
+	# Companion app, when built ('make bridge') or provided prebuilt in bridge/build
+	if [ -f bridge/build/WaydroidBridge.apk ]; then \
+		install -Dm644 bridge/build/WaydroidBridge.apk $(INSTALL_BRIDGE_DIR)/WaydroidBridge.apk; \
+		install -Dm644 bridge/overlay/system/etc/permissions/privapp-permissions-id.waydro.bridge.xml \
+			$(INSTALL_BRIDGE_DIR)/etc/permissions/privapp-permissions-id.waydro.bridge.xml; \
+		install -Dm644 bridge/overlay/system/etc/sysconfig/id.waydro.bridge.xml \
+			$(INSTALL_BRIDGE_DIR)/etc/sysconfig/id.waydro.bridge.xml; \
 	fi
 	if [ $(USE_NFTABLES) = 1 ]; then \
 		sed '/LXC_USE_NFT=/ s/false/true/' -i $(INSTALL_WAYDROID_DIR)/data/scripts/waydroid-net.sh; \

@@ -559,3 +559,37 @@ def logcat(args):
     args.nocgroup = None
     args.context = None
     shell(args)
+
+
+BRIDGE_PACKAGE = "id.waydro.bridge"
+
+def set_default_browser(args, enable):
+    """Make the companion app Android's default browser, so that web links
+    are handed to the host (or give the role back to Android)."""
+    action = "add-role-holder" if enable else "remove-role-holder"
+    command = ["lxc-attach", "-P", tools.config.defaults["lxc"], "-n", "waydroid",
+               "--clear-env", "--", "/system/bin/cmd", "role", action,
+               "--user", "0", "android.app.role.BROWSER", BRIDGE_PACKAGE]
+    if tools.helpers.run.user(args, command, check=False) != 0 and enable:
+        logging.warning("Could not make the companion app the default browser")
+
+
+def _android(args, *command):
+    full = ["lxc-attach", "-P", tools.config.defaults["lxc"], "-n", "waydroid",
+            "--clear-env", "--"] + list(command)
+    return tools.helpers.run.user(args, full, check=False)
+
+
+def setup_bridge_app(args):
+    """Runtime permissions of the companion app (contacts), then a PING so that
+    it refreshes everything that depends on them."""
+    for permission in ["android.permission.READ_CONTACTS", "android.permission.WRITE_CONTACTS"]:
+        if _android(args, "/system/bin/pm", "grant", BRIDGE_PACKAGE, permission) != 0:
+            logging.warning(f"Could not grant {permission} to the companion app")
+    # Read access to shared storage, to hand host files over to Android apps
+    # (SharedFilesProvider.java)
+    if _android(args, "/system/bin/appops", "set", "--uid", BRIDGE_PACKAGE,
+                "MANAGE_EXTERNAL_STORAGE", "allow") != 0:
+        logging.warning("Could not give the companion app access to shared storage")
+    _android(args, "/system/bin/am", "broadcast", "-n", BRIDGE_PACKAGE + "/.BootReceiver",
+             "-a", "id.waydro.bridge.PING")

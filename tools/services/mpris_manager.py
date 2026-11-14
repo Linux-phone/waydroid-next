@@ -302,11 +302,25 @@ class MprisPlayer(dbus.service.Object):
         pass
 
 
+# The manager of the running session, for has_player()
+_current = None
+
+
+def has_player(package):
+    """Whether an Android app currently has a media session shown as MPRIS."""
+    manager = _current
+    if manager is None:
+        return False
+    return any(player.package == package for player in list(manager.players.values()))
+
+
 class MprisManager:
     def __init__(self, session, get_callback):
+        global _current
         self.runtime_dir = session["xdg_runtime_dir"]
         self.get_callback = get_callback
         self.players = {}
+        _current = self
 
     def update(self, state):
         player = self.players.get(state.id)

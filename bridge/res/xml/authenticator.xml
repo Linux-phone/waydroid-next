@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Account holding the host contacts (ContactsSync.java). No contacts.xml
+     metadata: the Contacts app treats the account as read-only. -->
+<account-authenticator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accountType="id.waydro.bridge.host"
+    android:label="@string/account_label"
+    android:icon="@android:drawable/sym_def_app_icon"
+    android:smallIcon="@android:drawable/sym_def_app_icon" />

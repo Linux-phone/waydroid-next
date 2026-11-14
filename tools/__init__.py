@@ -95,6 +95,8 @@ def main():
                 actions.app_manager.launch(args)
             elif args.subaction == "intent":
                 actions.app_manager.intent(args)
+            elif args.subaction == "open":
+                actions.app_manager.open_in(args)
             elif args.subaction == "list":
                 actions.app_manager.list(args)
             else:

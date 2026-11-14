@@ -7,6 +7,7 @@ import time
 import tools.config
 import tools.helpers.props
 import tools.helpers.ipc
+import tools.helpers.appsupport
 from tools.interfaces import IPlatform
 from tools.interfaces import IStatusBarService
 import dbus
@@ -88,6 +89,46 @@ def launch(args):
         else:
             logging.error("Failed to access IPlatform service")
     maybeLaunchLater(args, justLaunch)
+
+def open_in(args):
+    """'waydroid app open PACKAGE [TARGET]': Exec line of launchers whose app
+    handles files or URIs (see services/app_handlers.py)."""
+    if not args.TARGET:
+        launch(args)
+        return
+    try:
+        uri, mime_type = tools.helpers.appsupport.android_target(args.TARGET)
+    except ValueError as e:
+        logging.error(str(e))
+        _notify_error(str(e))
+        return
+
+    def justOpen():
+        try:
+            opened = tools.helpers.ipc.DBusSessionService().OpenInApp(args.PACKAGE, uri, mime_type)
+        except dbus.DBusException as e:
+            logging.error(f"Session does not support opening files: {e}")
+            opened = False
+        if not opened:
+            logging.error("The Waydroid companion app is not connected")
+            return
+        platformService = IPlatform.get_service(args)
+        if platformService:
+            platformService.setprop("waydroid.active_apps", args.PACKAGE)
+            multiwin = platformService.getprop("persist.waydroid.multi_windows", "false")
+            platformService.settingsPutString(
+                2, "policy_control", "immersive.status=*" if multiwin == "false" else "immersive.full=*")
+    maybeLaunchLater(args, justOpen)
+
+def _notify_error(message):
+    try:
+        notifications = dbus.Interface(dbus.SessionBus().get_object(
+            "org.freedesktop.Notifications", "/org/freedesktop/Notifications"),
+            "org.freedesktop.Notifications")
+        notifications.Notify("Waydroid", 0, "waydroid", "Cannot open in Android", message,
+                             [], {}, -1)
+    except dbus.DBusException:
+        pass
 
 def list(args):
     try:

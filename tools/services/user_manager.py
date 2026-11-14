@@ -5,10 +5,13 @@ import threading
 import tools.config
 import tools.helpers.net
 import tools.helpers.appsupport
+import tools.helpers.ipc
+import dbus
 from pathlib import Path
 from contextlib import suppress
 from tools.interfaces import IUserMonitor
 from tools.interfaces import IPlatform
+from tools.services import app_handlers
 from gi.repository import GLib
 
 stopping = False
@@ -139,6 +142,9 @@ def start(args, session, unlocked_cb=None):
             desktop_file.set_string("Desktop Action uninstall", "Exec", f"waydroid app intent android.intent.action.DELETE package:{packageName}")
             desktop_file.set_string("Desktop Action uninstall", "Icon", "edit-delete")
 
+        # MIME types and URI schemes the app opens (reported by the companion app)
+        app_handlers.apply_to_desktop_file(desktop_file, packageName)
+
         desktop_file.save_to_file(str(desktop_file_path))
 
     # One-time Android settings that make apps behave like native ones
@@ -154,6 +160,13 @@ def start(args, session, unlocked_cb=None):
 
         user_migration()
 
+        # Android storage is mounted now: root-side setup (shared folders
+        # visible to apps, companion app as default browser)
+        try:
+            tools.helpers.ipc.DBusContainerService().AndroidReady()
+        except dbus.DBusException as e:
+            logging.warning(f"Container setup after unlock failed: {e}")
+
         if cfg["waydroid"]["auto_adb"] == "True":
             with suppress(RuntimeError):
                 tools.helpers.net.adb_connect(args)
@@ -167,6 +180,7 @@ def start(args, session, unlocked_cb=None):
             for existing in apps_dir.glob("waydroid.*.desktop"):
                 if existing.name not in map(lambda appInfo: f"waydroid.{appInfo['packageName']}.desktop", appsList):
                     existing.unlink()
+            app_handlers.refresh_database()
         if unlocked_cb:
             unlocked_cb()
 

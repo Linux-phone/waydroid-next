@@ -21,6 +21,11 @@ class DbusSessionManager(dbus.service.Object):
         self.looper = looper
         dbus.service.Object.__init__(self, bus, object_path)
 
+    @dbus.service.method("id.waydro.SessionManager", in_signature='sss', out_signature='b')
+    def OpenInApp(self, package, uri, mime_type):
+        """Used by 'waydroid app open': the companion app opens it in Android."""
+        return services.bridge_manager.open_in_app(str(package), str(uri), str(mime_type))
+
     @dbus.service.method("id.waydro.SessionManager", in_signature='', out_signature='')
     def Stop(self):
         do_stop(self.args, self.looper)
@@ -82,7 +87,11 @@ def start(args, unlocked_cb=None, background=True):
     session["lcd_density"] = dpi
 
     session["background_start"] = "true" if background else "false"
-    session["shared_folders"] = json.dumps(tools.helpers.appsupport.shared_folders())
+    appsupport_cfg = tools.helpers.appsupport.load()
+    session["shared_folders"] = json.dumps(tools.helpers.appsupport.shared_folders(appsupport_cfg))
+    session["links_default_browser"] = "true" if (
+        tools.helpers.appsupport.link_schemes(appsupport_cfg) and
+        appsupport_cfg.getboolean("links", "default_browser", fallback=True)) else "false"
 
     mainloop = GLib.MainLoop()
 

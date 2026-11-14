@@ -9,6 +9,9 @@ hidden =
 [notifications]
 # Applis dont les notifications ne sont pas transmises à l'hôte (immédiat)
 blocked =
+# Garder la notification de lecture des applis de musique, en plus du lecteur
+# MPRIS (non par défaut : elle fait doublon et réapparaît à chaque pause)
+media = false
 
 [folders]
 # Dossiers de l'hôte partagés avec Android (nécessite bindfs ; au prochain
@@ -20,3 +23,19 @@ shared =
 [android]
 # Laisser le compositeur gérer la rotation (Android ne pivote plus seul)
 disable_auto_rotate = true
+
+[links]
+# Ouvrir sur l'hôte les liens touchés dans les applis Android (immédiat)
+open_on_host = true
+# Types de liens transmis ; les autres restent dans Android
+schemes = http https mailto tel sms smsto geo
+# Faire de l'appli compagnon le navigateur par défaut d'Android, pour qu'elle
+# reçoive les liens web (au prochain démarrage de session)
+default_browser = true
+
+[contacts]
+# Contacts de l'hôte (Phonebook de Plasma Mobile, KDE Connect) visibles dans
+# Android, en lecture seule, sous un compte « Linux »
+enabled = true
+# Dossiers de fichiers .vcf / .vcard (sous-dossiers compris)
+sources = ~/.local/share/kpeoplevcard

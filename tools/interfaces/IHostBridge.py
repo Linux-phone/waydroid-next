@@ -17,10 +17,22 @@ SERVICE_NAME = "waydroidbridge"
 TRANSACTION_ping = 1
 TRANSACTION_updatePlayer = 2
 TRANSACTION_removePlayer = 3
+TRANSACTION_openUri = 4
+TRANSACTION_getLinkSchemes = 5
+TRANSACTION_getContacts = 6
+TRANSACTION_getContactPhoto = 7
+TRANSACTION_updateHandlers = 8
+
+# openUri results (OpenOnHostActivity.java)
+OPEN_OK = 0
+OPEN_REFUSED = 1    # scheme not allowed, or links kept in Android
+OPEN_FAILED = 2     # no host application for it
 
 CALLBACK_INTERFACE = "id.waydro.bridge.IBridgeCallback"
 TRANSACTION_onPong = 1
 TRANSACTION_mediaCommand = 2
+TRANSACTION_contactsChanged = 3
+TRANSACTION_openInApp = 4
 
 # Media commands sent to the app (MediaBridge.java)
 MEDIA_PLAY = 1
@@ -80,6 +92,18 @@ class IBridgeCallback:
         request.append_string16(message)
         self._send_oneway(TRANSACTION_onPong, request, "onPong")
 
+    def contactsChanged(self):
+        request = self.client.new_request()
+        self._send_oneway(TRANSACTION_contactsChanged, request, "contactsChanged")
+
+    def openInApp(self, package, uri, mime_type):
+        """uri: an Android URI, or a path under /storage/emulated/0."""
+        request = self.client.new_request()
+        request.append_string16(package)
+        request.append_string16(uri)
+        request.append_string16(mime_type)
+        self._send_oneway(TRANSACTION_openInApp, request, "openInApp")
+
     def mediaCommand(self, player_id, command, argument=0):
         request = self.client.new_request()
         request.append_string16(player_id)
@@ -88,7 +112,8 @@ class IBridgeCallback:
         self._send_oneway(TRANSACTION_mediaCommand, request, "mediaCommand")
 
 
-def add_service(args, ping, updatePlayer, removePlayer):
+def add_service(args, ping, updatePlayer, removePlayer, openUri, getLinkSchemes,
+                getContacts, getContactPhoto, updateHandlers):
     helpers.drivers.loadBinderNodes(args)
     try:
         serviceManager = gbinder.ServiceManager("/dev/" + args.BINDER_DRIVER, args.SERVICE_MANAGER_PROTOCOL, args.BINDER_PROTOCOL)
@@ -112,6 +137,44 @@ def add_service(args, ping, updatePlayer, removePlayer):
         elif code == TRANSACTION_removePlayer:
             removePlayer(reader.read_string16() or "")
             local_response.append_int32(0)
+        elif code == TRANSACTION_openUri:
+            uri = reader.read_string16() or ""
+            package = reader.read_string16() or ""
+            result = openUri(uri, package)
+            local_response.append_int32(0)
+            local_response.append_int32(result)
+        elif code == TRANSACTION_getLinkSchemes:
+            local_response.append_int32(0)
+            local_response.append_string16(" ".join(sorted(getLinkSchemes())))
+        elif code == TRANSACTION_getContacts:
+            # See ContactsSync.java for the reading side
+            contacts = getContacts()
+            local_response.append_int32(0)
+            local_response.append_int32(len(contacts))
+            for c in contacts:
+                for value in (c.uid, c.version, c.display_name, c.given_name,
+                              c.family_name, c.organization):
+                    local_response.append_string16(value)
+                local_response.append_int32(1 if c.photo else 0)
+                for items in (c.phones, c.emails):
+                    local_response.append_int32(len(items))
+                    for value, kind, label in items:
+                        local_response.append_string16(value)
+                        local_response.append_int32(kind)
+                        local_response.append_string16(label)
+        elif code == TRANSACTION_updateHandlers:
+            handlers = {}
+            for _ in range(max(0, reader.read_int32()[1])):
+                package = reader.read_string16() or ""
+                handlers[package] = [reader.read_string16() or ""
+                                     for _ in range(max(0, reader.read_int32()[1]))]
+            updateHandlers(handlers)
+            local_response.append_int32(0)
+        elif code == TRANSACTION_getContactPhoto:
+            uid = reader.read_string16() or ""
+            local_response.append_int32(0)
+            # base64: this python-gbinder cannot write byte arrays
+            local_response.append_string16(getContactPhoto(uid))
         else:
             return local_response, -99999 # Some error unknown to binder to force a RemoteException
 

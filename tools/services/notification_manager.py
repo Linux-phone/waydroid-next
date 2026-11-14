@@ -5,6 +5,8 @@ import os
 import threading
 import tools.config
 import tools.helpers.appsupport
+from tools.services import mpris_manager
+from tools.services.notification_history import NotificationHistory
 from tools.interfaces import INotifications
 from gi.repository import GLib
 import dbus
@@ -22,8 +24,20 @@ def start(args, session):
         listeners.append(listener)
 
     def notify(replaces_id, app_name, package_name, summary, body, actions, image_data, category, suppress_sound, expire_timeout, resident, transient, urgency):
-        if package_name in tools.helpers.appsupport.blocked_notifications():
+        cfg = tools.helpers.appsupport.load()
+        if package_name in tools.helpers.appsupport.blocked_notifications(cfg):
             logging.debug(f"Notification from {package_name} blocked by user settings")
+            return INotifications.ID_NONE
+        # The ongoing playback notification of a media app duplicates its MPRIS
+        # player (shown by the shell with the same buttons), and pops up again
+        # on every track or play/pause change.
+        if resident and mpris_manager.has_player(package_name) and \
+                not cfg.getboolean("notifications", "media", fallback=False):
+            if replaces_id:
+                closeNotification(replaces_id)
+            return INotifications.ID_NONE
+        if not replaces_id and history.is_repost(package_name, summary, body):
+            logging.debug(f"Notification from {package_name} already shown in an earlier session")
             return INotifications.ID_NONE
         # By reading the spec, I believe app_icon should be pointing to the desktop entry Icon=
         # but when we set it plasmashell uses it in place of image-data.
@@ -51,7 +65,9 @@ def start(args, session):
                 dbus.types.Array(image_data.data, signature = "y")
             ])
         try:
-            return dbus_proxy.Notify(app_name, replaces_id, app_icon, summary, body, actions_flat, hints, expire_timeout)
+            notification_id = dbus_proxy.Notify(app_name, replaces_id, app_icon, summary, body, actions_flat, hints, expire_timeout)
+            history.remember(package_name, summary, body)
+            return notification_id
         except dbus.DBusException as e:
             logging.warning(f"Failed to post notification: {e}")
             return INotifications.ID_NONE
@@ -81,6 +97,7 @@ def start(args, session):
         logging.info("Skipping notification manager service because we could not connect to the notifications server: %s", str(e))
         return
 
+    history = NotificationHistory(os.path.join(session["waydroid_user_state"], "notification-history.json"))
     listeners = []
     pending_tokens = dict()
     bus_signals.append(dbus_proxy.connect_to_signal("ActivationToken", onActivationToken))

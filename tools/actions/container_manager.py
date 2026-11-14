@@ -54,6 +54,21 @@ class DbusContainerManager(dbus.service.Object):
         unfreeze(self.args)
 
     @helpers.logging.log_exceptions
+    @dbus.service.method("id.waydro.ContainerManager", in_signature='', out_signature='', sender_keyword="sender", connection_keyword="conn")
+    def AndroidReady(self, sender, conn):
+        """Called by the session once Android user 0 is unlocked."""
+        if "session" not in self.args:
+            return
+        dbus_info = dbus.Interface(conn.get_object("org.freedesktop.DBus", "/org/freedesktop/DBus/Bus", False), "org.freedesktop.DBus")
+        uid = dbus_info.GetConnectionUnixUser(sender)
+        if str(uid) not in ["0", self.args.session["user_id"]]:
+            raise RuntimeError("Cannot change the session of another user")
+        if helpers.lxc.status(self.args) == "RUNNING":
+            helpers.shared_folders.attach(self.args)
+            helpers.lxc.set_default_browser(self.args, self.args.session.get("links_default_browser") == "true")
+            helpers.lxc.setup_bridge_app(self.args)
+
+    @helpers.logging.log_exceptions
     @dbus.service.method("id.waydro.ContainerManager", in_signature='', out_signature='a{ss}')
     def GetSession(self):
         if not actions.initializer.is_initialized(self.args):
@@ -211,6 +226,11 @@ def do_start(args, session):
 
     # Mount rootfs
     cfg = tools.config.load(args)
+    # Companion app (bridge/) into the overlay, before the rootfs is assembled
+    try:
+        helpers.bridge_app.install(args, cfg)
+    except OSError as e:
+        logging.warning(f"Could not install the companion app: {e}")
     helpers.images.mount_rootfs(args, cfg["waydroid"]["images_path"], session)
 
     helpers.protocol.set_aidl_version(args)

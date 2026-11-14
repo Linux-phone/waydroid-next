@@ -105,3 +105,28 @@ def mount(args, session):
         logging.info(f"Sharing {path} as /sdcard/{android_name}")
         entries.append((stage, f"data/media/0/{android_name}"))
     return entries
+
+
+def attach(args):
+    """Make the shared folders visible to Android apps. Call once Android
+    storage is mounted (user unlocked).
+
+    vold exposes /data/media to MediaProvider through a non-recursive bind on
+    /mnt/pass_through, so the mounts made at container start are hidden from
+    it. Bind them again there; the mount propagates to MediaProvider.
+    """
+    if not os.path.isdir(staging_dir()):
+        return
+    names = sorted(n for n in os.listdir(staging_dir())
+                   if n in ANDROID_FOLDER_NAMES and os.path.ismount(os.path.join(staging_dir(), n)))
+    for name in names:
+        source = f"/data/media/0/{name}"
+        target = f"/mnt/pass_through/0/emulated/0/{name}"
+        script = (f"grep -q ' {target} ' /proc/self/mountinfo || "
+                  f"mount --bind {source} {target}")
+        command = ["lxc-attach", "-P", tools.config.defaults["lxc"], "-n", "waydroid",
+                   "--clear-env", "--", "/system/bin/sh", "-c", script]
+        if tools.helpers.run.user(args, command, check=False) == 0:
+            logging.info(f"Shared folder {name} visible to Android apps")
+        else:
+            logging.warning(f"Shared folders: could not expose {name} to Android apps")

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Contacts structure of the "Linux" account. No <EditSchema>: the Contacts
+     app treats these contacts as read-only (edits go to a linked local
+     contact instead). The host (Plasma Mobile Phonebook) is the source. -->
+<ContactsAccountType xmlns:android="http://schemas.android.com/apk/res/android" />

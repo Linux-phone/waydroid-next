@@ -9,7 +9,7 @@ import configparser
 import logging
 import os
 
-from gi.repository import GLib
+from gi.repository import Gio, GLib
 
 # Platform.SETTINGS_* in android_frameworks_waydroid (lineage-20)
 SETTINGS_SECURE = 0
@@ -29,9 +29,19 @@ ANDROID_FOLDER_NAMES = {name for _, _, name in SHAREABLE_FOLDERS.values()}
 
 DEFAULTS = {
     "apps": {"hidden": ""},
-    "notifications": {"blocked": ""},
+    "notifications": {"blocked": "", "media": "false"},
     "folders": {"shared": ""},
     "android": {"disable_auto_rotate": "true"},
+    "links": {
+        "open_on_host": "true",
+        "schemes": "http https mailto tel sms smsto geo",
+        "default_browser": "true",
+    },
+    "contacts": {
+        "enabled": "true",
+        # Plasma Mobile Phonebook / KDE Connect (KPeople vCard backend)
+        "sources": "~/.local/share/kpeoplevcard",
+    },
 }
 
 
@@ -41,12 +51,20 @@ def config_path():
 
 
 def load():
-    cfg = configparser.ConfigParser()
+    # strict=False: a section or key written twice (e.g. after pasting the
+    # example into an existing file) keeps the last value instead of making
+    # the whole file unreadable
+    cfg = configparser.ConfigParser(strict=False)
     cfg.read_dict(DEFAULTS)
     try:
         cfg.read(config_path())
     except configparser.Error as e:
-        logging.warning(f"Ignoring invalid {config_path()}: {e}")
+        logging.warning(f"Ignoring invalid {config_path()}, using defaults: {e}")
+    # A key under the wrong section is silently ignored otherwise
+    for section in cfg.sections():
+        for key in cfg[section]:
+            if key not in DEFAULTS.get(section, {}):
+                logging.warning(f"{config_path()}: unknown setting '{key}' in [{section}]")
     return cfg
 
 
@@ -77,3 +95,37 @@ def shared_folders(cfg=None):
         else:
             logging.warning(f"Not sharing '{key}': {path} does not exist or is the home directory")
     return folders
+
+
+def link_schemes(cfg=None):
+    """URI schemes Android may hand over to the host, or an empty set when
+    links stay in Android."""
+    cfg = cfg or load()
+    if not cfg.getboolean("links", "open_on_host", fallback=True):
+        return set()
+    return {scheme.lower() for scheme in get_list(cfg, "links", "schemes")}
+
+
+ANDROID_STORAGE = "/storage/emulated/0"
+
+
+def android_target(target):
+    """What to hand to an Android app for a host file or URI.
+
+    Returns (uri, mime type): a host file inside a shared folder becomes its
+    path in Android storage; other URIs (magnet:, mailto:...) pass unchanged.
+    Raises ValueError for a file Android cannot see.
+    """
+    from urllib.parse import unquote, urlsplit
+    split = urlsplit(target)
+    if split.scheme and split.scheme != "file" and not os.path.exists(target):
+        return target, ""
+    path = unquote(split.path) if split.scheme == "file" else target
+    path = os.path.realpath(os.path.abspath(os.path.expanduser(path)))
+    for android_name, host_dir in shared_folders().items():
+        host_dir = os.path.realpath(host_dir)
+        if path == host_dir or path.startswith(host_dir + os.sep):
+            mime, _ = Gio.content_type_guess(path, None)
+            mime = Gio.content_type_get_mime_type(mime) if mime else ""
+            return ANDROID_STORAGE + "/" + android_name + path[len(host_dir):], mime or ""
+    raise ValueError(f"{path} is not in a folder shared with Android ([folders] shared)")

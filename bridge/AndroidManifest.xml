@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="id.waydro.bridge">
+
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Privileged: listed in overlay/system/etc/permissions/privapp-permissions-id.waydro.bridge.xml -->
+    <uses-permission android:name="android.permission.MEDIA_CONTENT_CONTROL" />
+    <!-- Host contacts (ContactsSync.java); granted by Waydroid at unlock -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.WRITE_CONTACTS" />
+    <!-- Opening host files in Android apps (AppHandlers, SharedFilesProvider):
+         storage access is given by Waydroid (appops), background starts by
+         the privapp-permissions list -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- Sync settings of the "Linux" account (normal permissions) -->
+    <uses-permission android:name="android.permission.READ_SYNC_SETTINGS" />
+    <uses-permission android:name="android.permission.WRITE_SYNC_SETTINGS" />
+
+    <application
+        android:name=".BridgeApp"
+        android:label="Waydroid Bridge"
+        android:persistent="true"
+        android:directBootAware="true"
+        android:allowBackup="false">
+
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true"
+            android:directBootAware="true">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <!-- Manual trigger: am broadcast -n id.waydro.bridge/.BootReceiver -a id.waydro.bridge.PING -->
+                <action android:name="id.waydro.bridge.PING" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Links tapped in Android apps, opened on the host (OpenOnHostActivity.java).
+             One alias per kind of link, so that LinkHandlers.java can withdraw
+             the kinds the host does not take: Android then opens them directly
+             in its own apps, without asking. Web links reach it once it is the
+             default browser (set by Waydroid). -->
+        <activity
+            android:name=".OpenOnHostActivity"
+            android:label="Open on Linux"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <activity-alias android:name=".LinkWeb" android:targetActivity=".OpenOnHostActivity"
+            android:label="Open on Linux" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinkMail" android:targetActivity=".OpenOnHostActivity"
+            android:label="Open on Linux" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.SENDTO" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="mailto" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinkPhone" android:targetActivity=".OpenOnHostActivity"
+            android:label="Open on Linux" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.DIAL" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="tel" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinkSms" android:targetActivity=".OpenOnHostActivity"
+            android:label="Open on Linux" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.SENDTO" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="sms" />
+                <data android:scheme="smsto" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinkMaps" android:targetActivity=".OpenOnHostActivity"
+            android:label="Open on Linux" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="geo" />
+            </intent-filter>
+        </activity-alias>
+
+        <provider
+            android:name=".SharedFilesProvider"
+            android:authorities="id.waydro.bridge.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <!-- "Linux" account holding the host contacts -->
+        <service
+            android:name=".Authenticator"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accounts.AccountAuthenticator" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accounts.AccountAuthenticator"
+                android:resource="@xml/authenticator" />
+        </service>
+
+        <service
+            android:name=".SyncService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.content.SyncAdapter" />
+            </intent-filter>
+            <meta-data
+                android:name="android.content.SyncAdapter"
+                android:resource="@xml/syncadapter" />
+            <meta-data
+                android:name="android.provider.CONTACTS_STRUCTURE"
+                android:resource="@xml/contacts" />
+        </service>
+
+        <!-- Development aid: toggles a fake media session (see TestMediaActivity.java) -->
+        <activity
+            android:name=".TestMediaActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="id.waydro.bridge.TEST_MEDIA" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="waydroid-bridge" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
