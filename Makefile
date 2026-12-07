@@ -41,7 +41,11 @@ build:
 bridge:
 	./bridge/build.sh
 
-.PHONY: build bridge install install_apparmor
+# microG (official builds, downloaded): curl and apksigner
+microg:
+	./microg/fetch.sh
+
+.PHONY: build bridge microg install install_apparmor
 
 install:
 	install -d $(INSTALL_WAYDROID_DIR) $(INSTALL_BIN_DIR) $(INSTALL_DBUS_DIR)/system.d $(INSTALL_POLKIT_DIR)/actions
@@ -76,6 +80,11 @@ install:
 			$(INSTALL_BRIDGE_DIR)/etc/permissions/privapp-permissions-id.waydro.bridge.xml; \
 		install -Dm644 bridge/overlay/system/etc/sysconfig/id.waydro.bridge.xml \
 			$(INSTALL_BRIDGE_DIR)/etc/sysconfig/id.waydro.bridge.xml; \
+	fi
+	# microG, when fetched ('make microg')
+	if [ -f microg/build/system/microg-version ]; then \
+		install -d $(DESTDIR)$(PREFIX)/share/waydroid-extra/microg; \
+		cp -r microg/build/system $(DESTDIR)$(PREFIX)/share/waydroid-extra/microg/; \
 	fi
 	if [ $(USE_NFTABLES) = 1 ]; then \
 		sed '/LXC_USE_NFT=/ s/false/true/' -i $(INSTALL_WAYDROID_DIR)/data/scripts/waydroid-net.sh; \

@@ -24,7 +24,7 @@ mkdir -p "$OUT/classes" "$OUT/dex"
 "$BUILD_TOOLS/aapt2" link -o "$OUT/unaligned.apk" \
     --manifest AndroidManifest.xml -I "$ANDROID_JAR" -R "$OUT/res.zip" --auto-add-overlay \
     --min-sdk-version 30 --target-sdk-version 33 \
-    --version-code 10 --version-name 0.10
+    --version-code 14 --version-name 0.14
 
 find src -name '*.java' > "$OUT/sources.txt"
 javac --release 11 -Xlint:-options -cp "$ANDROID_JAR" -d "$OUT/classes" @"$OUT/sources.txt"

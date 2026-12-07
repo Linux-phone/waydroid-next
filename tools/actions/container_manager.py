@@ -67,6 +67,9 @@ class DbusContainerManager(dbus.service.Object):
             helpers.shared_folders.attach(self.args)
             helpers.lxc.set_default_browser(self.args, self.args.session.get("links_default_browser") == "true")
             helpers.lxc.setup_bridge_app(self.args)
+            helpers.microg.grant_permissions(self.args)
+            if self.args.session.get("battery_sync") == "true":
+                services.battery_manager.start(self.args)
 
     @helpers.logging.log_exceptions
     @dbus.service.method("id.waydro.ContainerManager", in_signature='', out_signature='a{ss}')
@@ -231,6 +234,10 @@ def do_start(args, session):
         helpers.bridge_app.install(args, cfg)
     except OSError as e:
         logging.warning(f"Could not install the companion app: {e}")
+    try:
+        helpers.microg.install(args, cfg)
+    except Exception as e:
+        logging.warning(f"Could not install microG: {e}")
     helpers.images.mount_rootfs(args, cfg["waydroid"]["images_path"], session)
 
     helpers.protocol.set_aidl_version(args)
@@ -247,6 +254,7 @@ def stop(args, quit_session=True):
     logging.info("Stopping container")
 
     try:
+        services.battery_manager.stop(args)
         services.hardware_manager.stop(args)
         status = helpers.lxc.status(args)
         if status != "STOPPED":
@@ -318,3 +326,6 @@ def unfreeze(args):
         helpers.lxc.unfreeze(args)
         while helpers.lxc.status(args) == "FROZEN":
             pass
+        # Battery changes that arrived while Android was frozen
+        with suppress(Exception):
+            services.battery_manager.apply_pending(args)

@@ -28,6 +28,8 @@ final class HostBridge {
     static final int TRANSACTION_getContacts = IBinder.FIRST_CALL_TRANSACTION + 5;
     static final int TRANSACTION_getContactPhoto = IBinder.FIRST_CALL_TRANSACTION + 6;
     static final int TRANSACTION_updateHandlers = IBinder.FIRST_CALL_TRANSACTION + 7;
+    static final int TRANSACTION_getSetting = IBinder.FIRST_CALL_TRANSACTION + 8;
+    static final int TRANSACTION_setLocationRequest = IBinder.FIRST_CALL_TRANSACTION + 9;
 
     /** openUri results */
     static final int OPEN_OK = 0;
@@ -39,6 +41,8 @@ final class HostBridge {
     static final int TRANSACTION_mediaCommand = IBinder.FIRST_CALL_TRANSACTION + 1;
     static final int TRANSACTION_contactsChanged = IBinder.FIRST_CALL_TRANSACTION + 2;
     static final int TRANSACTION_openInApp = IBinder.FIRST_CALL_TRANSACTION + 3;
+    static final int TRANSACTION_settingsChanged = IBinder.FIRST_CALL_TRANSACTION + 4;
+    static final int TRANSACTION_locationUpdate = IBinder.FIRST_CALL_TRANSACTION + 5;
 
     /** Handles calls coming from the host. */
     interface MediaCommandListener {
@@ -50,6 +54,16 @@ final class HostBridge {
         private volatile MediaCommandListener mediaListener;
         private volatile Runnable contactsListener;
         private volatile AppHandlers appHandlers;
+        private volatile Runnable settingsListener;
+        private volatile LocationBridge location;
+
+        void setSettingsListener(Runnable listener) {
+            settingsListener = listener;
+        }
+
+        void setLocation(LocationBridge bridge) {
+            location = bridge;
+        }
 
         void setAppHandlers(AppHandlers handlers) {
             appHandlers = handlers;
@@ -94,6 +108,30 @@ final class HostBridge {
                     AppHandlers handlers = appHandlers;
                     if (handlers != null && pkg != null && target != null) {
                         handlers.openInApp(pkg, target, type);
+                    }
+                    return true;
+                }
+                case TRANSACTION_settingsChanged: {
+                    data.enforceInterface(CALLBACK_DESCRIPTOR);
+                    Runnable listener = settingsListener;
+                    if (listener != null) {
+                        listener.run();
+                    }
+                    return true;
+                }
+                case TRANSACTION_locationUpdate: {
+                    data.enforceInterface(CALLBACK_DESCRIPTOR);
+                    double latitude = data.readDouble();
+                    double longitude = data.readDouble();
+                    double accuracy = data.readDouble();
+                    int fixFlags = data.readInt();
+                    double altitude = data.readDouble();
+                    double speed = data.readDouble();
+                    double bearing = data.readDouble();
+                    LocationBridge bridge = location;
+                    if (bridge != null) {
+                        bridge.onHostLocation(latitude, longitude, accuracy, fixFlags,
+                                altitude, speed, bearing);
                     }
                     return true;
                 }
@@ -307,6 +345,34 @@ final class HostBridge {
         } finally {
             data.recycle();
             reply.recycle();
+        }
+    }
+
+    /** A host value Android follows ("locale"); empty when there is nothing to apply. */
+    String getSetting(String key) throws RemoteException {
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(DESCRIPTOR);
+            data.writeString(key);
+            remote.transact(TRANSACTION_getSetting, data, reply, 0);
+            reply.readException();
+            return nonNull(reply.readString());
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
+    /** Whether an Android app wants the position; to renew while true (LocationBridge). */
+    void setLocationRequest(boolean active) throws RemoteException {
+        Parcel data = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(DESCRIPTOR);
+            data.writeInt(active ? 1 : 0);
+            remote.transact(TRANSACTION_setLocationRequest, data, null, IBinder.FLAG_ONEWAY);
+        } finally {
+            data.recycle();
         }
     }
 

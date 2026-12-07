@@ -19,6 +19,7 @@ public class BridgeApp extends Application {
     private MediaBridge media;
     private ContactsSync contacts;
     private AppHandlers handlers;
+    private LocationBridge location;
     private boolean pinging;
     private HostBridge connectedHost;
 
@@ -31,7 +32,22 @@ public class BridgeApp extends Application {
         callback.setContactsListener(contacts::requestSync);
         handlers = new AppHandlers(this);
         callback.setAppHandlers(handlers);
+        location = new LocationBridge(this);
+        callback.setLocation(location);
+        callback.setSettingsListener(this::applyHostSettings);
         pingHost();
+    }
+
+    /** The host says one of its settings changed (dark theme). */
+    private void applyHostSettings() {
+        HostBridge host;
+        synchronized (this) {
+            host = connectedHost;
+        }
+        if (host != null) {
+            // Not on the binder thread: it calls the host back
+            new Thread(() -> HostSettings.apply(this, host), "bridge-settings").start();
+        }
     }
 
     void requestContactsSync() {
@@ -79,6 +95,8 @@ public class BridgeApp extends Application {
             // Already attached to this host (repeated boot broadcasts, or a
             // manual PING after editing appsupport.cfg): only refresh settings
             LinkHandlers.update(this, host);
+            HostSettings.apply(this, host);
+            location.refresh();
             contacts.requestSync();
             handlers.report();
             return;
@@ -93,8 +111,10 @@ public class BridgeApp extends Application {
         }
         media.attach(host);
         LinkHandlers.update(this, host);
+        HostSettings.apply(this, host);
         contacts.attach(host);
         handlers.attach(host);
+        location.attach(host);
     }
 
     private void onHostDied(HostBridge host) {
@@ -108,6 +128,7 @@ public class BridgeApp extends Application {
         media.detach();
         contacts.detach();
         handlers.detach();
+        location.detach();
         pingHost();
     }
 

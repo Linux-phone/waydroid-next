@@ -22,6 +22,8 @@ TRANSACTION_getLinkSchemes = 5
 TRANSACTION_getContacts = 6
 TRANSACTION_getContactPhoto = 7
 TRANSACTION_updateHandlers = 8
+TRANSACTION_getSetting = 9
+TRANSACTION_setLocationRequest = 10
 
 # openUri results (OpenOnHostActivity.java)
 OPEN_OK = 0
@@ -33,6 +35,8 @@ TRANSACTION_onPong = 1
 TRANSACTION_mediaCommand = 2
 TRANSACTION_contactsChanged = 3
 TRANSACTION_openInApp = 4
+TRANSACTION_settingsChanged = 5
+TRANSACTION_locationUpdate = 6
 
 # Media commands sent to the app (MediaBridge.java)
 MEDIA_PLAY = 1
@@ -96,6 +100,27 @@ class IBridgeCallback:
         request = self.client.new_request()
         self._send_oneway(TRANSACTION_contactsChanged, request, "contactsChanged")
 
+    def settingsChanged(self):
+        """A host value of getSetting() changed (HostSettings.java)."""
+        request = self.client.new_request()
+        self._send_oneway(TRANSACTION_settingsChanged, request, "settingsChanged")
+
+    def locationUpdate(self, latitude, longitude, accuracy, altitude, speed, heading):
+        """One host fix (LocationBridge.java). flags: 1 altitude, 2 speed, 4 heading."""
+        request = self.client.new_request()
+        request.append_double(latitude)
+        request.append_double(longitude)
+        request.append_double(accuracy)
+        flags = 0
+        for bit, value in ((1, altitude), (2, speed), (4, heading)):
+            if value is not None:
+                flags |= bit
+        request.append_int32(flags)
+        request.append_double(altitude or 0.0)
+        request.append_double(speed or 0.0)
+        request.append_double(heading or 0.0)
+        self._send_oneway(TRANSACTION_locationUpdate, request, "locationUpdate")
+
     def openInApp(self, package, uri, mime_type):
         """uri: an Android URI, or a path under /storage/emulated/0."""
         request = self.client.new_request()
@@ -113,7 +138,7 @@ class IBridgeCallback:
 
 
 def add_service(args, ping, updatePlayer, removePlayer, openUri, getLinkSchemes,
-                getContacts, getContactPhoto, updateHandlers):
+                getContacts, getContactPhoto, updateHandlers, getSetting, setLocationRequest):
     helpers.drivers.loadBinderNodes(args)
     try:
         serviceManager = gbinder.ServiceManager("/dev/" + args.BINDER_DRIVER, args.SERVICE_MANAGER_PROTOCOL, args.BINDER_PROTOCOL)
@@ -169,6 +194,14 @@ def add_service(args, ping, updatePlayer, removePlayer, openUri, getLinkSchemes,
                 handlers[package] = [reader.read_string16() or ""
                                      for _ in range(max(0, reader.read_int32()[1]))]
             updateHandlers(handlers)
+            local_response.append_int32(0)
+        elif code == TRANSACTION_getSetting:
+            # Host values Android follows (HostSettings.java); unknown key: ""
+            local_response.append_int32(0)
+            local_response.append_string16(getSetting(reader.read_string16() or ""))
+        elif code == TRANSACTION_setLocationRequest:
+            # 1 while an Android app wants the position; renewed, see location_manager.py
+            setLocationRequest(reader.read_int32()[1] != 0)
             local_response.append_int32(0)
         elif code == TRANSACTION_getContactPhoto:
             uid = reader.read_string16() or ""

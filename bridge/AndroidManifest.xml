@@ -14,6 +14,18 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- System language taken from the host (HostSettings.java) -->
+    <uses-permission android:name="android.permission.CHANGE_CONFIGURATION" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <!-- Time zone and dark theme taken from the host (HostSettings.java) -->
+    <uses-permission android:name="android.permission.SET_TIME_ZONE" />
+    <uses-permission android:name="android.permission.MODIFY_DAY_NIGHT_MODE" />
+    <!-- Host position as the gps provider (LocationBridge.java) -->
+    <uses-permission android:name="android.permission.ACCESS_MOCK_LOCATION" />
+    <uses-permission android:name="android.permission.LOCATION_HARDWARE" />
+    <!-- Without it Android accepts the request listener but never calls it
+         (LocationManagerService.addProviderRequestListener) -->
+    <uses-permission android:name="android.permission.INTERACT_ACROSS_USERS" />
     <!-- Sync settings of the "Linux" account (normal permissions) -->
     <uses-permission android:name="android.permission.READ_SYNC_SETTINGS" />
     <uses-permission android:name="android.permission.WRITE_SYNC_SETTINGS" />

@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<!-- Default microG settings in Waydroid (/system/etc/microg.xml). They only
+     apply until the user changes a setting in "microG Settings".
+
+     Device registration and cloud messaging are on: push notifications are
+     the reason microG is installed here. Both contact Google servers; set the
+     first two values to false to make them opt-in. -->
+<map>
+    <boolean name="checkin_enable_service" value="true" />
+    <boolean name="gcm_enable_mcs_service" value="true" />
+    <boolean name="auth_manager_trust_google" value="true" />
+    <boolean name="auth_manager_visible" value="true" />
+    <boolean name="safetynet_enabled" value="false" />
+    <boolean name="droidguard_enabled" value="false" />
+    <boolean name="exposure_scanner_enabled" value="false" />
+    <boolean name="vending_licensing" value="true" />
+    <boolean name="vending_licensing_purchase_free_apps" value="true" />
+    <boolean name="vending_billing" value="true" />
+    <boolean name="vending_asset_delivery" value="true" />
+    <boolean name="vending_device_sync" value="true" />
+</map>

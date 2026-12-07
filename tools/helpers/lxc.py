@@ -125,6 +125,9 @@ def generate_nodes_lxc_config(args):
     # NFC config
     make_entry("/system/etc/libnfc-nci.conf", options="bind,optional 0 0")
 
+    # Kernel command line seen by Android, instead of the host's one
+    make_entry(args.work + "/cmdline", "proc/cmdline", options="bind,optional 0 0", check=False)
+
     return nodes
 
 LXC_APPARMOR_PROFILE = "lxc-waydroid"
@@ -140,6 +143,20 @@ def get_apparmor_status(args):
     except Exception:
         enabled = False
     return enabled
+
+def make_cmdline(args):
+    """Android init turns every androidboot.* argument of /proc/cmdline into
+    a ro.boot.* property, but the host's arguments describe the host: a phone
+    bootloader that booted on charger insertion passes androidboot.mode=charger
+    and Android then stays in charger mode. Give the container its own
+    command line, empty unless the user edits the file."""
+    path = args.work + "/cmdline"
+    if not os.path.exists(path):
+        with open(path, "w") as f:
+            f.write("\n")
+        # Android's first stage init changes it to 0440 itself, which is why
+        # the bind mount cannot be read-only
+        os.chmod(path, 0o644)
 
 def set_lxc_config(args):
     lxc_path = tools.config.defaults["lxc"] + "/waydroid"
@@ -174,6 +191,7 @@ def set_lxc_config(args):
         command = ["sed", "-i", "-E", "/lxc.aa_profile|lxc.apparmor.profile/ s/unconfined/{}/g".format(LXC_APPARMOR_PROFILE), lxc_path + "/config"]
         tools.helpers.run.user(args, command)
 
+    make_cmdline(args)
     nodes = generate_nodes_lxc_config(args)
     config_nodes_tmp_path = args.work + "/config_nodes"
     with open(config_nodes_tmp_path, "w") as f:
@@ -212,20 +230,6 @@ def generate_session_lxc_config(args, session):
 
     if not make_entry(session["waydroid_data"], "data", options="rbind 0 0"):
         raise OSError("Failed to bind userdata")
-
-    # Android init reads the host kernel command line. A phone bootloader that
-    # booted on charger insertion passes androidboot.mode=charger, and Android
-    # then stays in charger mode (no zygote). Hide that argument from it.
-    with open("/proc/cmdline") as f:
-        cmdline = f.read().split()
-    if any(arg.startswith("androidboot.mode=") for arg in cmdline):
-        clean_cmdline = args.work + "/cmdline"
-        with open(clean_cmdline, "w") as f:
-            f.write(" ".join(arg for arg in cmdline if not arg.startswith("androidboot.mode=")) + "\n")
-        os.chmod(clean_cmdline, 0o440)
-        # Not read-only: Android's first stage init chmods /proc/cmdline and
-        # aborts if that fails.
-        add_node_entry(nodes, clean_cmdline, "proc/cmdline", "none", "bind 0 0", check=False)
 
     # Host folders shared with Android, mounted over the userdata bind above
     for stage, target in tools.helpers.shared_folders.mount(args, session):
@@ -574,7 +578,8 @@ def set_default_browser(args, enable):
         logging.warning("Could not make the companion app the default browser")
 
 
-def _android(args, *command):
+def android_command(args, *command):
+    """Runs a command inside the (running, not frozen) container."""
     full = ["lxc-attach", "-P", tools.config.defaults["lxc"], "-n", "waydroid",
             "--clear-env", "--"] + list(command)
     return tools.helpers.run.user(args, full, check=False)
@@ -584,12 +589,17 @@ def setup_bridge_app(args):
     """Runtime permissions of the companion app (contacts), then a PING so that
     it refreshes everything that depends on them."""
     for permission in ["android.permission.READ_CONTACTS", "android.permission.WRITE_CONTACTS"]:
-        if _android(args, "/system/bin/pm", "grant", BRIDGE_PACKAGE, permission) != 0:
+        if android_command(args, "/system/bin/pm", "grant", BRIDGE_PACKAGE, permission) != 0:
             logging.warning(f"Could not grant {permission} to the companion app")
     # Read access to shared storage, to hand host files over to Android apps
     # (SharedFilesProvider.java)
-    if _android(args, "/system/bin/appops", "set", "--uid", BRIDGE_PACKAGE,
+    if android_command(args, "/system/bin/appops", "set", "--uid", BRIDGE_PACKAGE,
                 "MANAGE_EXTERNAL_STORAGE", "allow") != 0:
         logging.warning("Could not give the companion app access to shared storage")
-    _android(args, "/system/bin/am", "broadcast", "-n", BRIDGE_PACKAGE + "/.BootReceiver",
+    # Lets the app feed Android's "gps" provider with the host position
+    # (LocationBridge.java)
+    if android_command(args, "/system/bin/appops", "set", BRIDGE_PACKAGE,
+                       "android:mock_location", "allow") != 0:
+        logging.warning("Could not let the companion app provide the position")
+    android_command(args, "/system/bin/am", "broadcast", "-n", BRIDGE_PACKAGE + "/.BootReceiver",
              "-a", "id.waydro.bridge.PING")

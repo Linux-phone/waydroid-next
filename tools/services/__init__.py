@@ -5,3 +5,4 @@ from tools.services.clipboard_manager import start, stop
 from tools.services.hardware_manager import start, stop
 from tools.services.notification_manager import start, stop
 from tools.services.bridge_manager import start, stop
+from tools.services.battery_manager import start, stop

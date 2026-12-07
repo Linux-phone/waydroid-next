@@ -93,6 +93,9 @@ def start(args, unlocked_cb=None, background=True):
         tools.helpers.appsupport.link_schemes(appsupport_cfg) and
         appsupport_cfg.getboolean("links", "default_browser", fallback=True)) else "false"
 
+    session["battery_sync"] = "true" if appsupport_cfg.getboolean(
+        "android", "sync_battery", fallback=True) else "false"
+
     mainloop = GLib.MainLoop()
 
     def sigint_handler(data):

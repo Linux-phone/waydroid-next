@@ -23,6 +23,23 @@ shared =
 [android]
 # Laisser le compositeur gérer la rotation (Android ne pivote plus seul)
 disable_auto_rotate = true
+# Niveau et état de charge de la batterie de l'hôte affichés dans Android
+# (au prochain démarrage de session ; sans effet sur une machine sans batterie)
+sync_battery = true
+# Langue d'Android alignée sur celle de la session de l'hôte, à chaque
+# démarrage de session
+sync_locale = true
+# Fuseau horaire d'Android aligné sur celui de l'hôte (au démarrage de session)
+sync_timezone = true
+# Thème sombre ou clair d'Android aligné sur celui du bureau (immédiat)
+sync_theme = true
+
+[location]
+# Position de l'hôte (GeoClue) fournie à Android comme source « gps ». Le
+# positionnement de l'hôte n'est actif que pendant qu'une appli Android le
+# demande. Limites : pas d'informations sur les satellites, et certaines
+# applis refusent une position marquée « simulée ».
+enabled = true
 
 [links]
 # Ouvrir sur l'hôte les liens touchés dans les applis Android (immédiat)
